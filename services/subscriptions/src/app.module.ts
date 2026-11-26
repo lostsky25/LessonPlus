@@ -8,19 +8,22 @@ import {
   OUTBOX_EVENT_STORE,
   PROCESSED_EVENT_STORE,
   SERVICE_CONFIG,
+  SUBSCRIPTION_ACTIVATION,
 } from './application/tokens.js';
 import { RabbitMqService } from './infrastructure/messaging/rabbitmq.service.js';
 import { PrismaOutboxEventStore } from './infrastructure/prisma/prisma-outbox-event.store.js';
 import { PrismaProcessedEventStore } from './infrastructure/prisma/prisma-processed-event.store.js';
+import { PrismaSubscriptionActivation } from './infrastructure/prisma/prisma-subscription-activation.js';
 import { PrismaService } from './infrastructure/prisma/prisma.service.js';
 import { HealthController } from './presentation/health.controller.js';
+import { SubscriptionsController } from './presentation/subscriptions.controller.js';
 
 @Module({})
 export class AppModule {
   static register(config: BusinessServiceConfig): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController],
+      controllers: [HealthController, SubscriptionsController],
       providers: [
         { provide: SERVICE_CONFIG, useValue: config },
         {
@@ -44,7 +47,12 @@ export class AppModule {
         },
         {
           provide: OUTBOX_EVENT_STORE,
-          useFactory: (prisma: PrismaService) => new PrismaOutboxEventStore(prisma),
+          useFactory: (prisma: PrismaService) => new PrismaOutboxEventStore(prisma.client),
+          inject: [PrismaService],
+        },
+        {
+          provide: SUBSCRIPTION_ACTIVATION,
+          useFactory: (prisma: PrismaService) => new PrismaSubscriptionActivation(prisma),
           inject: [PrismaService],
         },
         {
