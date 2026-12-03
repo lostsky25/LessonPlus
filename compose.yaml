@@ -184,6 +184,21 @@ services:
       retries: 12
       start_period: 40s
 
+  subscriptions-relay:
+    <<: *app-image
+    profiles: [relay]
+    working_dir: /app/services/subscriptions
+    command: ['node', 'dist/outbox-relay.js']
+    restart: on-failure
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      DATABASE_URL: postgresql://subscriptions_user:${SUBSCRIPTIONS_DB_PASSWORD}@postgres:5432/lessonplus?sslmode=disable
+    depends_on:
+      subscriptions:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+
   api-gateway:
     <<: *app-image
     working_dir: /app/apps/api-gateway

@@ -1,13 +1,12 @@
 import type { EventEnvelope } from '@lessonplus/contracts';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { OutboxEventStore } from '../../application/ports.js';
-import type { PrismaService } from './prisma.service.js';
 
 export class PrismaOutboxEventStore implements OutboxEventStore {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly client: Pick<Prisma.TransactionClient, 'outboxEvent'>) {}
 
   async save(event: EventEnvelope): Promise<void> {
-    await this.prisma.client.outboxEvent.create({
+    await this.client.outboxEvent.create({
       data: {
         id: event.event_id,
         eventType: event.event_type,

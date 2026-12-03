@@ -14,7 +14,8 @@ export class PrismaService implements DatabaseProbe {
       {
         connectionString: config.databaseUrl,
         connectionTimeoutMillis: 3000,
-        options: `-c search_path=${config.schema}`,
+        // The Prisma pg adapter sends DateTime values as UTC without an offset.
+        options: `-c search_path=${config.schema} -c timezone=UTC`,
       },
       { schema: config.schema },
     );

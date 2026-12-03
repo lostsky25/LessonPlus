@@ -32,3 +32,92 @@ model ProcessedEvent {
   @@map("processed_events")
   @@schema("subscriptions")
 }
+
+model Student {
+  id            String         @id @db.Uuid
+  displayName   String         @map("display_name")
+  parentName    String?        @map("parent_name")
+  parentEmail   String?        @map("parent_email")
+  parentPhone   String?        @map("parent_phone")
+  createdAt     DateTime       @map("created_at") @db.Timestamptz(6)
+  subscriptions Subscription[]
+
+  @@map("students")
+  @@schema("subscriptions")
+}
+
+model Tariff {
+  id                String         @id @db.Uuid
+  name              String
+  lessonCount       Int            @map("lesson_count")
+  validityDays      Int            @map("validity_days")
+  transferLimit     Int            @map("transfer_limit")
+  noticePeriodHours Int            @map("notice_period_hours")
+  createdAt         DateTime       @map("created_at") @db.Timestamptz(6)
+  subscriptions     Subscription[]
+
+  @@map("tariffs")
+  @@schema("subscriptions")
+}
+
+model Subscription {
+  id          String        @id @db.Uuid
+  studentId   String        @map("student_id") @db.Uuid
+  tariffId    String        @map("tariff_id") @db.Uuid
+  status      String
+  activatedAt DateTime      @map("activated_at") @db.Timestamptz(6)
+  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(6)
+  student     Student       @relation(fields: [studentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tariff      Tariff        @relation(fields: [tariffId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rights      LessonRight[]
+
+  @@unique([id, studentId])
+  @@map("subscriptions")
+  @@schema("subscriptions")
+}
+
+model LessonRight {
+  id             String           @id @db.Uuid
+  subscriptionId String           @map("subscription_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  status         String
+  bookingId      String?          @map("booking_id") @db.Uuid
+  transferId     String?          @map("transfer_id") @db.Uuid
+  createdAt      DateTime         @map("created_at") @db.Timestamptz(6)
+  subscription   Subscription     @relation(fields: [subscriptionId, studentId], references: [id, studentId], onDelete: NoAction, onUpdate: NoAction)
+  operations     RightOperation[]
+
+  @@map("lesson_rights")
+  @@schema("subscriptions")
+}
+
+model RightOperation {
+  id         String      @id @db.Uuid
+  rightId    String      @map("right_id") @db.Uuid
+  kind       String
+  fromStatus String?     @map("from_status")
+  toStatus   String      @map("to_status")
+  eventId    String?     @map("event_id") @db.Uuid
+  occurredAt DateTime    @map("occurred_at") @db.Timestamptz(6)
+  right      LessonRight @relation(fields: [rightId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("right_operations")
+  @@schema("subscriptions")
+}
+
+model HttpIdempotencyKey {
+  id             String   @id @db.Uuid
+  actorKind      String   @map("actor_kind")
+  actorId        String   @map("actor_id")
+  method         String
+  pathTemplate   String   @map("path_template")
+  idempotencyKey String   @map("idempotency_key")
+  fingerprint    String
+  statusCode     Int      @map("status_code")
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @map("created_at") @db.Timestamptz(6)
+
+  @@unique([actorKind, actorId, method, pathTemplate, idempotencyKey], map: "http_idempotency_keys_scope_key")
+  @@map("http_idempotency_keys")
+  @@schema("subscriptions")
+}
