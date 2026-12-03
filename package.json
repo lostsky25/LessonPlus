@@ -15,6 +15,7 @@
     "db:generate": "pnpm --filter @lessonplus/subscriptions --filter @lessonplus/schedule --filter @lessonplus/attendance --filter @lessonplus/transfers --filter @lessonplus/notifications db:generate",
     "db:migrate": "pnpm --filter @lessonplus/subscriptions --filter @lessonplus/schedule --filter @lessonplus/attendance --filter @lessonplus/transfers --filter @lessonplus/notifications db:migrate",
     "smoke": "node scripts/smoke.mjs",
+    "bench:status": "docker compose run --rm --no-deps -T -v ./scripts/benchmark:/app/scripts/benchmark:ro api-gateway node /app/scripts/benchmark/system-status.mjs",
     "run": "node scripts/run.mjs",
     "push": "node scripts/push.mjs",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests",
