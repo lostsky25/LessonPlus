@@ -32,6 +32,13 @@ services:
 
   rabbitmq:
     image: rabbitmq:4.2.9-management
+    volumes:
+      - ./infra/rabbitmq/notification-policies.json:/etc/rabbitmq/notification-policies.json:ro
+    post_start:
+      - command: >-
+          timeout 60 sh -ec 'until rabbitmq-diagnostics -q check_running >/dev/null 2>&1;
+          do sleep 1; done;
+          rabbitmqctl import_definitions /etc/rabbitmq/notification-policies.json'
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
@@ -39,7 +46,9 @@ services:
       - '127.0.0.1:5672:5672'
       - '127.0.0.1:15672:15672'
     healthcheck:
-      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      test:
+        - CMD-SHELL
+        - rabbitmqctl -q list_policies --no-table-headers | grep -Fq notifications-retry-dead-letter
       interval: 10s
       timeout: 10s
       retries: 12

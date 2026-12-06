@@ -1,13 +1,19 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
-import amqp, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
+import amqp, { type ChannelModel, type ConfirmChannel, type ConsumeMessage } from 'amqplib';
 import type { MessageBrokerProbe } from '../../application/ports.js';
 import type { SubscriptionActivationStore } from '../../application/subscription-activation.js';
 import { sanitizeError } from '../../sanitize-error.js';
-import { parseSubscriptionActivation, SUBSCRIPTION_ACTIVATED } from './subscription-activated.js';
+import {
+  declareNotificationQueues,
+  forward,
+  type ForwardRoute,
+  INPUT_QUEUE,
+  RETRY_COUNT,
+  RETRY_DELAYS,
+} from './notification-routing.js';
+import { parseSubscriptionActivation } from './subscription-activated.js';
 
-const EXCHANGE = 'lessonplus.events';
-const QUEUE = 'lessonplus.notifications.events';
 const RETRY_DELAY_MS = 1000;
 
 export class RabbitMqService implements MessageBrokerProbe {
@@ -81,15 +87,13 @@ export class RabbitMqService implements MessageBrokerProbe {
       if (this.stopping) {
         return;
       }
-      const channel = await connection.createChannel();
+      const channel = await connection.createConfirmChannel();
       channel.on('error', onError);
       channel.once('close', finish);
-      await channel.assertExchange(EXCHANGE, 'topic', { durable: true });
-      await channel.assertQueue(QUEUE, { durable: true, arguments: { 'x-queue-type': 'quorum' } });
-      await channel.bindQueue(QUEUE, EXCHANGE, SUBSCRIPTION_ACTIVATED);
+      await declareNotificationQueues(channel);
       await channel.prefetch(1);
       await channel.consume(
-        QUEUE,
+        INPUT_QUEUE,
         (message) => {
           if (!message) {
             finish();
@@ -110,30 +114,51 @@ export class RabbitMqService implements MessageBrokerProbe {
   }
 
   private async handle(
-    channel: Channel,
+    channel: ConfirmChannel,
     message: ConsumeMessage,
     isConnected: () => boolean,
   ): Promise<void> {
-    const activation = parseSubscriptionActivation(message.content);
-    if (!activation) {
-      this.logger.warn('Некорректное сообщение SubscriptionActivated отклонено');
-      channel.reject(message, false);
-      return;
-    }
-
-    while (!this.stopping && isConnected()) {
+    const parsed = parseSubscriptionActivation(message.content);
+    const retryCount: unknown = message.properties.headers?.[RETRY_COUNT];
+    const count = retryCount === undefined ? 0 : retryCount;
+    let route: ForwardRoute | undefined;
+    if (
+      typeof count !== 'number' ||
+      !Number.isInteger(count) ||
+      count < 0 ||
+      count > RETRY_DELAYS.length
+    ) {
+      route = { reason: 'invalid_retry_count' };
+    } else if ('reason' in parsed) {
+      route = { reason: parsed.reason };
+    } else {
       try {
-        await this.activations.record(activation);
+        await this.activations.record(parsed.activation);
       } catch (error) {
         this.logger.warn('Не удалось сохранить поручение: ' + sanitizeError(error));
-        await delay(RETRY_DELAY_MS);
-        continue;
+        route =
+          count < RETRY_DELAYS.length ? { retryCount: count + 1 } : { reason: 'retry_exhausted' };
       }
-
-      if (isConnected()) {
-        channel.ack(message);
+      if (!route) {
+        if (isConnected()) channel.ack(message);
+        return;
       }
-      return;
+    }
+    const eventId = 'activation' in parsed ? parsed.activation.eventId : undefined;
+    while (!this.stopping && isConnected()) {
+      if (await forward(channel, message, route, eventId)) {
+        if (isConnected()) channel.ack(message);
+        this.logger.log(
+          JSON.stringify({
+            queue: INPUT_QUEUE,
+            action: 'retryCount' in route ? 'retry' : 'dlq',
+            ...route,
+          }),
+        );
+        return;
+      }
+      this.logger.warn(JSON.stringify({ queue: INPUT_QUEUE, action: 'publish_failed' }));
+      await delay(RETRY_DELAY_MS);
     }
   }
 

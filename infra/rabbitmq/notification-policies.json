@@ -1,0 +1,29 @@
+{
+  "policies": [
+    {
+      "vhost": "/",
+      "name": "notifications-input-dead-letter",
+      "pattern": "^lessonplus\\.notifications\\.events$",
+      "apply-to": "quorum_queues",
+      "definition": {
+        "delivery-limit": 20,
+        "dead-letter-exchange": "lessonplus.notifications.dlx",
+        "dead-letter-routing-key": "failed",
+        "dead-letter-strategy": "at-least-once",
+        "overflow": "reject-publish"
+      }
+    },
+    {
+      "vhost": "/",
+      "name": "notifications-retry-dead-letter",
+      "pattern": "^lessonplus\\.notifications\\.retry\\.[1-5]$",
+      "apply-to": "quorum_queues",
+      "definition": {
+        "dead-letter-exchange": "lessonplus.notifications.retry",
+        "dead-letter-routing-key": "return",
+        "dead-letter-strategy": "at-least-once",
+        "overflow": "reject-publish"
+      }
+    }
+  ]
+}

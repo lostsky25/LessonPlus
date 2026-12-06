@@ -18,27 +18,44 @@ function isDateTime(value: unknown): boolean {
   );
 }
 
-export function parseSubscriptionActivation(body: Buffer): SubscriptionActivation | null {
+type ParsedActivation =
+  | { activation: SubscriptionActivation }
+  | {
+      reason:
+        | 'invalid_json'
+        | 'invalid_envelope'
+        | 'unknown_event_type'
+        | 'unsupported_schema_version'
+        | 'invalid_payload';
+    };
+
+export function parseSubscriptionActivation(body: Buffer): ParsedActivation {
   let event: unknown;
   try {
     event = JSON.parse(body.toString('utf8'));
   } catch {
-    return null;
+    return { reason: 'invalid_json' };
+  }
+  if (!isRecord(event)) return { reason: 'invalid_envelope' };
+  if (typeof event.event_type === 'string' && event.event_type !== SUBSCRIPTION_ACTIVATED) {
+    return { reason: 'unknown_event_type' };
+  }
+  if (typeof event.schema_version === 'number' && event.schema_version !== 1) {
+    return { reason: 'unsupported_schema_version' };
   }
   if (
-    !isRecord(event) ||
     Object.keys(event).length !== 6 ||
     event.event_type !== SUBSCRIPTION_ACTIVATED ||
     event.schema_version !== 1 ||
     !isUuid(event.event_id) ||
     !isUuid(event.correlation_id) ||
-    !isDateTime(event.occurred_at) ||
-    !isRecord(event.payload)
+    !isDateTime(event.occurred_at)
   ) {
-    return null;
+    return { reason: 'invalid_envelope' };
   }
   const payload = event.payload;
   if (
+    !isRecord(payload) ||
     Object.keys(payload).length !== 6 ||
     !isUuid(payload.subscriptionId) ||
     !isUuid(payload.studentId) ||
@@ -47,11 +64,13 @@ export function parseSubscriptionActivation(body: Buffer): SubscriptionActivatio
     !isDateTime(payload.activatedAt) ||
     !isDateTime(payload.expiresAt)
   ) {
-    return null;
+    return { reason: 'invalid_payload' };
   }
   return {
-    eventId: event.event_id,
-    subscriptionId: payload.subscriptionId,
-    studentId: payload.studentId,
+    activation: {
+      eventId: event.event_id,
+      subscriptionId: payload.subscriptionId,
+      studentId: payload.studentId,
+    },
   };
 }
